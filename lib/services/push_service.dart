@@ -9,9 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../modules/chat/chat_call_coordinator.dart';
 import '../modules/chat/chat_navigation.dart';
-import 'call_service.dart';
-import 'incoming_call_service.dart';
 import 'notification_service.dart';
 
 /// Runs in a background isolate when a push arrives while the app is in the
@@ -80,6 +79,9 @@ class PushService {
   static Future<void> initialize() async {
     if (_initialized) return;
     _initialized = true;
+
+    // Chat voice calls ring live while the app is open (also without Firebase)
+    ChatCallCoordinator.instance.attach();
 
     try {
       await Firebase.initializeApp();
@@ -315,7 +317,7 @@ class PushService {
       final callID = data['callID']?.toString();
       if (response.actionId == CallNotifications.declineActionId) {
         CallNotifications.cancel(callID);
-        _declineWhenReady(callID);
+        ChatCallCoordinator.instance.declineFromNotification(callID ?? '');
         return;
       }
       _openCall(
@@ -337,29 +339,17 @@ class PushService {
     }
   }
 
+  /// Opens the ringing screen of a chat voice call (once per call).
   static void _openCall(
     Map<String, dynamic> data, {
     Duration delay = Duration.zero,
     bool autoAccept = false,
   }) {
-    IncomingCallService.show(
-      callID: data['callID']?.toString() ?? '',
-      roomCode: data['roomCode']?.toString() ?? '',
-      callerName: data['callerName']?.toString() ?? 'Incoming call',
-      callerPhoto: data['callerPhoto']?.toString(),
+    ChatCallCoordinator.instance.showIncoming(
+      data['callID']?.toString() ?? '',
       delay: delay,
       autoAccept: autoAccept,
     );
-  }
-
-  /// "Decline" from the notification: the app may have just started, so
-  /// wait for the saved login before updating the call.
-  static Future<void> _declineWhenReady(String? callID) async {
-    if (callID == null || callID.isEmpty) return;
-    for (var i = 0; i < 20 && Supabase.instance.client.auth.currentUser == null; i++) {
-      await Future.delayed(const Duration(milliseconds: 500));
-    }
-    await CallService().updateCallStatus(callID, 'declined');
   }
 
   static void _openChat(Map<String, dynamic> data) {
@@ -453,7 +443,7 @@ class CallNotifications {
       payload: jsonEncode({
         'type': 'call',
         'callID': callID,
-        'roomCode': data['roomCode']?.toString() ?? '',
+        'roomID': data['roomID']?.toString() ?? '',
         'callerName': callerName,
         'callerPhoto': data['callerPhoto']?.toString() ?? '',
       }),

@@ -7,9 +7,10 @@
 //
 // Request (POST JSON), one of:
 //   { "type": "chat_message", "messageID": "<uuid>" }  new chat message
-//   { "type": "call",         "callID": "<uuid>" }     ring the receiver
+//   { "type": "call",         "callID": "<uuid>" }     ring the receiver of a
+//                                                        chat voice call ("Call")
 //   { "type": "call_cancel",  "callID": "<uuid>" }     stop ringing (answered,
-//                                                        declined or hung up)
+//                                                        declined, cancelled, missed)
 //
 // Response 200  { "sent": n, "removedTokens": n }  (or { "skipped": "<why>" })
 //
@@ -256,11 +257,14 @@ async function handleChatMessage(
 
 interface CallRow {
   callID: string;
+  roomID: string;
   callerID: string;
   receiverID: string;
-  roomCode: string;
   status: string;
+  createdAt: string;
 }
+
+const CALL_COLUMNS = "callID, roomID, callerID, receiverID, status, createdAt";
 
 /**
  * Incoming call: a DATA-ONLY high-priority message, so the app itself shows
@@ -274,19 +278,23 @@ async function handleCall(
   if (!callID) return json(400, { error: "bad_request" });
 
   const { data: call } = await admin
-    .from("Calls")
-    .select("callID, callerID, receiverID, roomCode, status")
+    .from("Call")
+    .select(CALL_COLUMNS)
     .eq("callID", callID)
     .maybeSingle<CallRow>();
   if (!call) return json(200, { skipped: "call_not_found" });
   if (call.status !== "ringing") return json(200, { skipped: "not_ringing" });
+  // A push that arrives after the ringing has stopped would ring for nothing
+  if (Date.now() - new Date(call.createdAt).getTime() > CALL_RING_SECONDS * 1000) {
+    return json(200, { skipped: "too_old" });
+  }
 
   const caller = await profileOf(admin, call.callerID);
   const result = await sendToUser(admin, sa, call.receiverID, {
     data: {
       type: "call",
       callID: call.callID,
-      roomCode: call.roomCode,
+      roomID: call.roomID,
       callerID: call.callerID,
       callerName: caller.name,
       callerPhoto: caller.photo,
@@ -300,7 +308,7 @@ async function handleCall(
   return json(200, result);
 }
 
-/** Call answered, declined or hung up: tell the receiver's phones to stop ringing. */
+/** Call answered, declined, cancelled or missed: tell the receiver's phones to stop ringing. */
 async function handleCallCancel(
   admin: SupabaseClient,
   sa: ServiceAccount,
@@ -309,8 +317,8 @@ async function handleCallCancel(
   if (!callID) return json(400, { error: "bad_request" });
 
   const { data: call } = await admin
-    .from("Calls")
-    .select("callID, callerID, receiverID, roomCode, status")
+    .from("Call")
+    .select(CALL_COLUMNS)
     .eq("callID", callID)
     .maybeSingle<CallRow>();
   if (!call) return json(200, { skipped: "call_not_found" });

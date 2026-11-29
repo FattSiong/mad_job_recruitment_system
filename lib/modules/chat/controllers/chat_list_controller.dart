@@ -5,11 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/constants/table_constants.dart';
 import '../../../core/utils/session_helper.dart';
-import '../../../models/call_model.dart';
 import '../../../models/chat_room_model.dart';
 import '../../../models/message_model.dart';
-import '../../../services/call_service.dart';
-import '../../../services/incoming_call_service.dart';
 import '../../../services/user_directory.dart';
 import '../../../core/utils/safe_notifier.dart';
 
@@ -17,7 +14,6 @@ import '../../../core/utils/safe_notifier.dart';
 /// search, and live updates while the list is open.
 class ChatListController extends ChangeNotifier with SafeNotifier {
   final _supabase = Supabase.instance.client;
-  final CallService _callService = CallService();
 
   List<ChatRoomModel> _rooms = [];
   bool _isLoading = true;
@@ -28,7 +24,6 @@ class ChatListController extends ChangeNotifier with SafeNotifier {
   RealtimeChannel? _channel;
   List<String> _subscribedRoomIds = [];
   Timer? _refreshDebounce;
-  StreamSubscription<List<CallModel>>? _callSubscription;
 
   late final String currentUserID = SessionHelper.requireUserId();
 
@@ -272,38 +267,12 @@ class ChatListController extends ChangeNotifier with SafeNotifier {
   }
 
   // ---------------------------------------------------------------------
-  // Calls (incoming calls ring while the chat list is open)
-  // ---------------------------------------------------------------------
-
-  /// Shows the incoming-call screen while the chat list is open.
-  /// Shared with push notifications, so the same call never opens twice.
-  void watchIncomingCalls() {
-    _callSubscription?.cancel();
-    _callSubscription = _callService.listenForIncomingCalls(currentUserID).listen(
-      (calls) async {
-        if (calls.isEmpty || isDisposed) return;
-        final call = calls.first;
-        final caller = await UserDirectory.fetchOne(call.callerID);
-        if (isDisposed) return;
-        await IncomingCallService.show(
-          callID: call.callID,
-          roomCode: call.roomCode,
-          callerName: caller.displayName,
-          callerPhoto: caller.photoUrl,
-        );
-      },
-      onError: (Object e) => debugPrint('Incoming call stream error: $e'),
-    );
-  }
-
-  // ---------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------
 
   @override
   void dispose() {
     _refreshDebounce?.cancel();
-    _callSubscription?.cancel();
     _unsubscribe();
     super.dispose();
   }

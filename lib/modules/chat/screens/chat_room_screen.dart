@@ -9,7 +9,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/snackbar_helper.dart';
 import '../../../models/chat_room_model.dart';
 import '../../../models/message_model.dart';
-import '../../community/screens/standard_call_screen.dart';
+import '../chat_call_coordinator.dart';
 import '../chat_formatters.dart';
 import '../controllers/chat_room_controller.dart';
 import '../controllers/voice_recorder_controller.dart';
@@ -301,41 +301,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> with WidgetsBindingObse
     }
   }
 
-  /// Starts a voice call and opens the call screen.
+  /// Starts a voice call; the call screen shows how it goes (busy,
+  /// blocked, no answer ...) and closes when it's over.
   Future<void> _startCall() async {
     if (_isStartingCall || _controller.isBlocked) return;
     setState(() => _isStartingCall = true);
     try {
-      final call = await _controller.startCall();
-      if (!mounted) return;
-      final result = await Navigator.push(
+      await ChatCallCoordinator.instance.startCall(
         context,
-        MaterialPageRoute(
-          builder: (_) => StandardCallScreen(
-            callID: call.callID,
-            roomCode: call.roomCode,
-            otherUserName: widget.otherUser.displayName,
-            otherUserProfilePic: widget.otherUser.photoUrl,
-            chatRoomID: widget.roomID,
-            currentUserID: _controller.currentUserID,
-            isCaller: true,
-          ),
-        ),
+        roomID: widget.roomID,
+        otherUser: widget.otherUser,
       );
-      if (result == 'recall' && mounted) {
-        setState(() => _isStartingCall = false);
-        await _startCall();
-      }
-    } catch (e) {
-      debugPrint('Start call failed: $e');
-      if (e.toString().contains('user_blocked')) {
-        await _controller.refreshBlockState(); // blocked meanwhile
-        _showError(ChatRoomController.blockedMessage);
-      } else {
-        _showError('Unable to start the call. Please try again.');
-      }
     } finally {
-      if (mounted) setState(() => _isStartingCall = false);
+      if (mounted) {
+        setState(() => _isStartingCall = false);
+        // The call may have been refused because one of you blocked the other
+        await _controller.refreshBlockState();
+      }
     }
   }
 
