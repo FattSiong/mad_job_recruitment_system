@@ -163,11 +163,17 @@ class PostCommentsController extends ChangeNotifier with SafeNotifier {
     if (content.characters.length > maxLength) return 'Comments can be up to $maxLength characters.';
     if (content == comment.content) return null; // nothing changed: not "Edited"
     try {
-      await _supabase
+      final changed = await _supabase
           .from(TableConstants.postComment)
           .update({'content': content})
           .eq('commentID', comment.commentID)
-          .eq('authorID', currentUserID);
+          .eq('authorID', currentUserID)
+          .select('commentID');
+      if (changed.isEmpty) {
+        // Deleted or removed meanwhile (only live comments can be edited)
+        await load();
+        return 'This comment can no longer be edited. It may have been deleted or removed.';
+      }
       final i = _comments.indexWhere((c) => c.commentID == comment.commentID);
       // the database sets "editedAt" too; show "Edited" straight away
       if (i != -1) _comments[i] = _comments[i].copyWith(content: content, editedAt: DateTime.now());

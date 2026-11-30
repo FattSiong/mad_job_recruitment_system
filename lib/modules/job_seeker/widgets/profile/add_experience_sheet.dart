@@ -23,6 +23,7 @@ Future<WorkExperienceModel?> showAddExperienceSheet(
   return showProfileFormSheet<WorkExperienceModel>(
     context,
     formKey: formKey,
+    controllers: [titleController, companyController, descController],
     title: initial != null ? 'Edit Work Experience' : 'Add Work Experience',
     submitLabel: initial != null ? 'Save Changes' : 'Add Experience',
     fields: (setSheetState) => [

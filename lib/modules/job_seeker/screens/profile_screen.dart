@@ -240,7 +240,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (!confirmed || !mounted) return;
 
-    await _myProfile.signOut();
+    try {
+      await _myProfile.signOut();
+    } catch (_) {
+      if (mounted) SnackBarHelper.showError(context, 'Unable to log out. Please try again.');
+      return;
+    }
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),

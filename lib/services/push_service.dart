@@ -6,7 +6,9 @@ import 'dart:typed_data';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../modules/chat/chat_call_coordinator.dart';
@@ -132,13 +134,21 @@ class PushService {
       final userId = state.session?.user.id;
       if (userId == null) {
         _syncedUserId = null;
+        unawaited(_retryTokenCleanup()); // signed out while offline?
       } else if (userId != _syncedUserId) {
         syncToken();
       }
     });
+
+    // After a sign-out that couldn't reach the server: try again now and
+    // each time the app comes back to the front.
+    unawaited(_retryTokenCleanup());
+    _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(_retryTokenCleanup()));
   }
 
   static String? _syncedUserId;
+  static AppLifecycleListener? _lifecycle;
+  static bool _cleanupRunning = false;
 
   // ---------------------------------------------------------------------
   // Token
@@ -154,13 +164,22 @@ class PushService {
         debugPrint('PushService: no FCM token (is Google Play services available?)');
         return;
       }
-      if (await _register(token)) _syncedUserId = userId;
+      if (await _register(token)) {
+        _syncedUserId = userId;
+        // The token now belongs to this user: nothing left from an old sign-out
+        unawaited(_setTokenCleanupPending(false));
+      }
     } catch (e) {
       debugPrint('PushService: token sync failed: $e');
     }
   }
 
   /// Call before signing out, so this phone stops getting that user's pushes.
+  ///
+  /// If the server can't be reached (e.g. offline), this phone's token is
+  /// deleted at Firebase instead once the user is signed out, or later when
+  /// that fails too (see [_retryTokenCleanup]). The server then drops the
+  /// old token the next time it sends to it.
   static Future<void> unregisterCurrentDevice() async {
     _syncedUserId = null;
     if (!_available || Supabase.instance.client.auth.currentUser == null) return;
@@ -171,8 +190,63 @@ class PushService {
         'unregister_device_token',
         params: {'p_token': token},
       );
+      return;
     } catch (e) {
       debugPrint('PushService: unregister failed: $e');
+    }
+    await _setTokenCleanupPending(true);
+  }
+
+  /// Deletes this phone's token at Firebase after a sign-out that couldn't
+  /// tell the server. Only while nobody is signed in: a new login moves the
+  /// token to that user anyway (register_device_token).
+  static Future<void> _retryTokenCleanup() async {
+    if (!_available || _cleanupRunning) return;
+    if (Supabase.instance.client.auth.currentUser != null) return;
+    _cleanupRunning = true;
+    try {
+      if (!await _isTokenCleanupPending()) return;
+      await FirebaseMessaging.instance.deleteToken();
+      await _setTokenCleanupPending(false);
+      debugPrint('PushService: old token deleted after an offline sign-out');
+    } catch (e) {
+      debugPrint('PushService: token cleanup still pending: $e');
+    } finally {
+      _cleanupRunning = false;
+    }
+  }
+
+  /// A small file that remembers the cleanup across app restarts.
+  static Future<File?> _cleanupMarker() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File('${dir.path}${Platform.pathSeparator}push_token_cleanup');
+    } catch (e) {
+      debugPrint('PushService: no app folder for the token cleanup ($e)');
+      return null;
+    }
+  }
+
+  static Future<bool> _isTokenCleanupPending() async {
+    final file = await _cleanupMarker();
+    try {
+      return file != null && await file.exists();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> _setTokenCleanupPending(bool pending) async {
+    final file = await _cleanupMarker();
+    if (file == null) return;
+    try {
+      if (pending) {
+        await file.writeAsString('1', flush: true);
+      } else if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (e) {
+      debugPrint('PushService: token cleanup note failed: $e');
     }
   }
 

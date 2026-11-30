@@ -65,6 +65,14 @@ class ContentReportController {
         'status': 'pending',
       });
       return null;
+    } on PostgrestException catch (e) {
+      debugPrint('Report failed: ${e.code} ${e.message}');
+      final what = target == ReportTarget.post ? 'post' : 'comment';
+      // 23505 = an open report from this user already exists (sent twice)
+      if (e.code == '23505') return 'You have already reported this. Our team will review it soon.';
+      if (e.message.contains('own_content')) return 'You can\'t report your own $what.';
+      if (e.message.contains('not_found')) return 'This $what is no longer available.';
+      return 'Unable to send your report. Please try again.';
     } catch (e) {
       debugPrint('Report failed: $e');
       return 'Unable to send your report. Please try again.';
