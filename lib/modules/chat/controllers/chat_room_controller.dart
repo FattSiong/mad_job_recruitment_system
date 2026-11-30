@@ -12,10 +12,8 @@ import '../../../core/utils/file_picker_helper.dart';
 import '../../../core/utils/id_helper.dart';
 import '../../../core/utils/session_helper.dart';
 import '../../../core/utils/storage_url_helper.dart';
-import '../../../models/call_model.dart';
 import '../../../models/chat_room_model.dart';
 import '../../../models/message_model.dart';
-import '../../../services/call_service.dart';
 import '../../../services/push_service.dart';
 import '../../../services/user_directory.dart';
 import '../chat_outbox.dart';
@@ -576,13 +574,6 @@ class ChatRoomController extends ChangeNotifier with SafeNotifier {
         'Unable to load shared photos and files. Please check your connection and try again.',
       );
     }
-  }
-
-  /// Creates the call row; the server then rings the other phone (FCM)
-  /// and the screen opens the call screen.
-  Future<CallModel> startCall() {
-    if (isBlocked) throw StateError(blockedMessage);
-    return CallService().initiateCall(currentUserID, otherUser.userID);
   }
 
   // ---------------------------------------------------------------------

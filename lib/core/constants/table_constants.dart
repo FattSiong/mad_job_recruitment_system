@@ -24,7 +24,7 @@ class TableConstants {
   static const String interviewRoom = 'InterviewRoom';
   static const String workExperience = 'WorkExperience';
   static const String education = 'Education';
-  static const String calls = 'Calls';
+  static const String call = 'Call';
   static const String skill = 'Skill';
   static const String advisorConversation = 'AdvisorConversation';
   static const String advisorMessage = 'AdvisorMessage';

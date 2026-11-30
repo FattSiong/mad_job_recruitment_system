@@ -441,8 +441,21 @@ class ProfileController {
 
   /// Logs out. Marked as manual so the dashboard doesn't show
   /// "session expired" for a logout the user asked for.
+  ///
+  /// Offline, Supabase still signs this phone out (it removes the saved
+  /// login first); only telling the server fails, so that error is ignored
+  /// and the app goes on to Login. Throws only if the phone is still
+  /// signed in afterwards.
   Future<void> signOut() async {
     SessionHelper.markManualSignOut();
-    await AuthService().signOut();
+    try {
+      await AuthService().signOut();
+    } catch (e) {
+      debugPrint('Sign-out server call failed: $e');
+      if (_supabase.auth.currentSession != null) {
+        SessionHelper.consumeManualSignOut(); // not signed out after all
+        rethrow;
+      }
+    }
   }
 }

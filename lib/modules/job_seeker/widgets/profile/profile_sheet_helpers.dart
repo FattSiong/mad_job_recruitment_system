@@ -81,7 +81,8 @@ String formatProfileDateRange(DateTime start, DateTime? end, bool isCurrent) {
 
 /// Bottom sheet with a form: drag handle, [title], the [fields] and a full
 /// width [submitLabel] button that calls [onSubmit] (which pops the sheet
-/// with its result when everything is valid).
+/// with its result when everything is valid). The text boxes in
+/// [controllers] are disposed when the sheet has closed.
 Future<T?> showProfileFormSheet<T>(
   BuildContext context, {
   required GlobalKey<FormState> formKey,
@@ -89,6 +90,7 @@ Future<T?> showProfileFormSheet<T>(
   required String submitLabel,
   required List<Widget> Function(StateSetter setSheetState) fields,
   required void Function(BuildContext sheetContext, StateSetter setSheetState) onSubmit,
+  List<TextEditingController> controllers = const [],
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -97,40 +99,43 @@ Future<T?> showProfileFormSheet<T>(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (sheetContext) => StatefulBuilder(
-      builder: (sheetContext, setSheetState) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
-        child: Container(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SheetHandle(),
-                  const SizedBox(height: 20),
-                  Text(
-                    title,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5),
-                  ),
-                  const SizedBox(height: 24),
-                  ...fields(setSheetState),
-                  const SizedBox(height: 32),
-                  ElevatedButton(
-                    onPressed: () => onSubmit(sheetContext, setSheetState),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      minimumSize: const Size(double.infinity, 54),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    builder: (sheetContext) => _DisposeWhenClosed(
+      controllers: controllers,
+      child: StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SheetHandle(),
+                    const SizedBox(height: 20),
+                    Text(
+                      title,
+                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: -0.5),
                     ),
-                    child: Text(
-                      submitLabel,
-                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                    const SizedBox(height: 24),
+                    ...fields(setSheetState),
+                    const SizedBox(height: 32),
+                    ElevatedButton(
+                      onPressed: () => onSubmit(sheetContext, setSheetState),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        minimumSize: const Size(double.infinity, 54),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: Text(
+                        submitLabel,
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -138,6 +143,31 @@ Future<T?> showProfileFormSheet<T>(
       ),
     ),
   );
+}
+
+/// Disposes the sheet's text boxes once the sheet is gone (after its
+/// closing animation, so they are never used after being disposed).
+class _DisposeWhenClosed extends StatefulWidget {
+  const _DisposeWhenClosed({required this.controllers, required this.child});
+
+  final List<TextEditingController> controllers;
+  final Widget child;
+
+  @override
+  State<_DisposeWhenClosed> createState() => _DisposeWhenClosedState();
+}
+
+class _DisposeWhenClosedState extends State<_DisposeWhenClosed> {
+  @override
+  void dispose() {
+    for (final c in widget.controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// "Required" when the text box is empty.

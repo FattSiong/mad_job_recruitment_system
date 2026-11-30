@@ -28,7 +28,6 @@ class _ChatInboxScreenState extends State<ChatInboxScreen> {
   void initState() {
     super.initState();
     _controller.load();
-    _controller.watchIncomingCalls();
   }
 
   @override

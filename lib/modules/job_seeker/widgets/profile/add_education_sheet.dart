@@ -48,6 +48,7 @@ Future<EducationModel?> showAddEducationSheet(
   return showProfileFormSheet<EducationModel>(
     context,
     formKey: formKey,
+    controllers: [institutionController, fieldOfStudyController, descController],
     title: initial != null ? 'Edit Education' : 'Add Education',
     submitLabel: initial != null ? 'Save Changes' : 'Add Education',
     fields: (setSheetState) => [
