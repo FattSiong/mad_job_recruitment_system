@@ -12,6 +12,11 @@ void main() {
       final locked = LoginLockStatus.fromJson({'locked': true, 'seconds_left': 845, 'attempts_left': 0});
       expect(locked.locked, isTrue);
       expect(locked.remaining, const Duration(seconds: 845));
+      expect(locked.accountWide, isFalse); // this phone only
+
+      final account = LoginLockStatus.fromJson(
+          {'locked': true, 'seconds_left': 3600, 'attempts_left': 0, 'scope': 'account'});
+      expect(account.accountWide, isTrue);
     });
 
     test('LL-02 a bad or missing reply never locks anyone out', () {
@@ -34,6 +39,8 @@ void main() {
       const one = LoginLockStatus(locked: false, remaining: Duration.zero, attemptsLeft: 1);
       expect(one.wrongPasswordMessage, contains('1 attempt left'));
       expect(const LoginLockedException(Duration(minutes: 15)).toString(), contains('15:00'));
+      // count couldn't be checked: no "5 attempts left" promise
+      expect(LoginLockStatus.unknown.wrongPasswordMessage, 'Incorrect email or password.');
     });
 
     test('LL-05 only wrong email/password counts, not other sign-in errors', () {
